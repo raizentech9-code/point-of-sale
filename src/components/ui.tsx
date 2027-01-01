@@ -241,7 +241,7 @@ export function Segmented<T extends string>({
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
           className={`min-h-[44px] rounded-lg font-semibold transition ${
-            size === 'sm' ? 'px-3 text-xs' : 'px-4 text-base'
+            size === 'sm' ? 'px-3 text-xs' : 'px-4 text-sm'
           } ${value === o.value ? 'bg-brand text-brand-ink shadow' : 'text-muted hover:text-ink'}`}
         >
           {o.label}
