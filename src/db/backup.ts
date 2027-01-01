@@ -66,7 +66,7 @@ export function parseBackup(jsonText: string): BackupFile {
   if (!backup.data || typeof backup.data !== 'object') throw new Error('Backup file has no data section.');
   for (const key of DATA_KEYS) {
     const val = (backup.data as Record<string, unknown>)[key];
-    if (!Array.isArray(val)) throw new Error(`Backup is missing the \"${key}\" list.`);
+    if (!Array.isArray(val)) throw new Error(`Backup is missing the "${key}" list.`);
   }
   const data = backup.data;
   if (data.settings.length !== 1 || typeof data.settings[0].businessName !== 'string') {
@@ -78,19 +78,19 @@ export function parseBackup(jsonText: string): BackupFile {
   for (const key of ['sales', 'products', 'users', 'shifts', 'categories'] as const) {
     for (const row of data[key]) {
       if (!row || typeof (row as { id?: string }).id !== 'string' || (row as { id?: string }).id === '') {
-        throw new Error(`Backup has an invalid entry in \"${key}\".`);
+        throw new Error(`Backup has an invalid entry in "${key}".`);
       }
     }
   }
   for (const row of data.counters) {
     if (!row || typeof row.name !== 'string' || typeof row.value !== 'number') {
-      throw new Error('Backup has an invalid entry in \"counters\".');
+      throw new Error('Backup has an invalid entry in "counters".');
     }
   }
   for (const key of ['refunds', 'cashMovements', 'stockAdjustments', 'heldOrders', 'audit', 'modifiers'] as const) {
     for (const row of data[key]) {
       if (!row || typeof (row as { id?: string }).id !== 'string' || (row as { id?: string }).id === '') {
-        throw new Error(`Backup has an invalid entry in \"${key}\".`);
+        throw new Error(`Backup has an invalid entry in "${key}".`);
       }
     }
   }
