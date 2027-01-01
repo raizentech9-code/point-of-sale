@@ -1,0 +1,290 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Theme tokens (RGB triplets so Tailwind alpha modifiers work) */
+:root,
+[data-theme='dark'] {
+  --c-bg: 9 13 18;
+  --c-surface: 15 21 29;
+  --c-card: 21 29 40;
+  --c-line: 41 53 69;
+  --c-ink: 238 243 249;
+  --c-muted: 146 161 181;
+  --c-brand: 245 184 61;
+  --c-brand-ink: 26 18 6;
+  --c-accent: 62 207 142;
+  --c-good: 62 207 142;
+  --c-warn: 245 158 11;
+  --c-bad: 248 113 113;
+  --glow: 0 0 0 1px rgb(245 184 61 / 0.3), 0 12px 32px -10px rgb(245 184 61 / 0.45);
+  color-scheme: dark;
+}
+
+[data-theme='light'] {
+  --c-bg: 244 241 234;
+  --c-surface: 255 255 255;
+  --c-card: 255 255 255;
+  --c-line: 222 216 204;
+  --c-ink: 27 26 23;
+  --c-muted: 104 103 96;
+  --c-brand: 196 107 5;
+  --c-brand-ink: 255 255 255;
+  --c-accent: 15 138 92;
+  --c-good: 18 138 92;
+  --c-warn: 180 83 9;
+  --c-bad: 220 38 38;
+  --glow: 0 0 0 1px rgb(196 107 5 / 0.25), 0 12px 28px -12px rgb(196 107 5 / 0.35);
+  color-scheme: light;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: rgb(var(--c-bg));
+  color: rgb(var(--c-ink));
+  font-family: theme('fontFamily.sans');
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Thin scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--c-line)) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgb(var(--c-line));
+  border-radius: 8px;
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-line bg-card;
+  }
+
+  .input {
+    @apply h-12 w-full rounded-xl border border-line bg-surface px-3.5 text-base text-ink placeholder:text-muted/70 outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/30 disabled:opacity-50;
+  }
+
+  .label {
+    @apply mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted;
+  }
+
+  /* Buttons: minimum 44px touch target everywhere */
+  .btn {
+    @apply inline-flex min-h-[44px] select-none items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 text-sm font-semibold text-ink transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45;
+  }
+  .btn:hover:not(:disabled) {
+    border-color: rgb(var(--c-brand) / 0.6);
+    background: rgb(var(--c-card));
+  }
+  .btn:focus-visible {
+    outline: 2px solid rgb(var(--c-brand));
+    outline-offset: 2px;
+  }
+
+  .btn-primary {
+    @apply border-transparent bg-brand font-bold text-brand-ink;
+    box-shadow: 0 8px 24px -10px rgb(var(--c-brand) / 0.7);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: rgb(var(--c-brand));
+    filter: brightness(1.06);
+    border-color: transparent;
+  }
+
+  .btn-danger {
+    @apply border-bad/40 bg-bad/10 text-bad;
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: rgb(var(--c-bad) / 0.2);
+    border-color: rgb(var(--c-bad) / 0.6);
+  }
+
+  .btn-ghost {
+    @apply border-transparent bg-transparent text-muted;
+  }
+  .btn-ghost:hover:not(:disabled) {
+    background: rgb(var(--c-card));
+    color: rgb(var(--c-ink));
+    border-color: transparent;
+  }
+
+  .btn-sm {
+    @apply min-h-[44px] px-3 text-xs;
+  }
+
+  .btn-icon {
+    @apply h-11 w-11 min-h-[44px] min-w-[44px] rounded-xl p-0;
+  }
+
+  .chip {
+    @apply inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-xs font-semibold text-ink transition;
+  }
+  .chip-active {
+    @apply border-brand bg-brand/15 text-brand;
+  }
+
+  .badge {
+    @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide;
+  }
+
+  .pinpad-key {
+    @apply flex h-16 items-center justify-center rounded-2xl border border-line bg-card text-2xl font-bold text-ink transition active:scale-95 active:bg-brand/20 sm:h-[68px];
+    box-shadow: 0 4px 0 0 rgb(var(--c-line) / 0.5);
+  }
+
+  .table-th {
+    @apply px-3 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-muted;
+  }
+  .table-td {
+    @apply px-3 py-2.5 text-sm;
+  }
+}
+
+/* Animations */
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes shake {
+  10%,
+  90% {
+    transform: translateX(-1px);
+  }
+  20%,
+  80% {
+    transform: translateX(2px);
+  }
+  30%,
+  50%,
+  70% {
+    transform: translateX(-4px);
+  }
+  40%,
+  60% {
+    transform: translateX(4px);
+  }
+}
+@keyframes pulseGlow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(var(--c-brand) / 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgb(var(--c-brand) / 0);
+  }
+}
+.animate-fade-up {
+  animation: fadeUp 0.18s ease-out both;
+}
+.animate-fade-in {
+  animation: fadeIn 0.15s ease-out both;
+}
+.animate-shake {
+  animation: shake 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+.animate-pulse-glow {
+  animation: pulseGlow 1.6s ease-out infinite;
+}
+
+/* Receipts ---------------------------------------------------------------- */
+.receipt-paper {
+  background: #fff;
+  color: #111;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  line-height: 1.35;
+  padding: 10px 12px 14px;
+  margin: 0 auto;
+  box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.5);
+}
+.receipt-58 {
+  width: 58mm;
+  font-size: 10px;
+}
+.receipt-80 {
+  width: 80mm;
+  font-size: 12px;
+}
+.receipt-paper .r-center {
+  text-align: center;
+}
+.receipt-paper .r-right {
+  text-align: right;
+}
+.receipt-paper .r-bold {
+  font-weight: 700;
+}
+.receipt-paper .r-sep {
+  border-top: 1px dashed #333;
+  margin: 6px 0;
+}
+.receipt-paper .r-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.receipt-paper .r-total {
+  font-size: 1.25em;
+}
+.receipt-paper img.r-logo {
+  max-height: 46px;
+  max-width: 70%;
+  display: block;
+  margin: 0 auto 4px;
+  filter: grayscale(1) contrast(1.2);
+}
+
+#print-area {
+  display: none;
+}
+
+@media print {
+  html,
+  body {
+    background: #fff !important;
+    height: auto !important;
+  }
+  body > #root {
+    display: none !important;
+  }
+  #print-area {
+    display: block !important;
+  }
+  #print-area .receipt-paper {
+    box-shadow: none;
+    margin: 0;
+    padding: 2mm 2mm 4mm;
+  }
+  @page {
+    margin: 0;
+  }
+}
