@@ -1,0 +1,12 @@
+{
+  "name": "Point of Sale",
+  "short_name": "Point of Sale",
+  "description": "Offline-first point of sale for Ghanaian bars, lounges and shops.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b0f14",
+  "theme_color": "#0b0f14",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
