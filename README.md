@@ -96,9 +96,8 @@ src/
   lib/                     money, cart, receipt, exports (CSV), paystack, hash,
                            permissions, dates, csv
 public/                    favicon, manifest, service worker, _headers
-```
-
 tests/                     logic.test.ts, db.test.ts, ui.test.tsx, boot.test.tsx
+```
 
 ## Data notes
 

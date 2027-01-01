@@ -15,104 +15,104 @@ import type {
   User,
 } from '../types';
 
-export const DEFAULT_DB_NAME = 'point-of-sale';
-
-let dbName = DEFAULT_DB_NAME;
-
-export function useDbName(name: string): void {
-  dbName = name;
-}
-
-export function currentDbName(): string {
-  return dbName;
-}
-
 export interface PosDB extends DBSchema {
   settings: { key: string; value: Settings };
   categories: { key: string; value: Category };
   modifiers: { key: string; value: Modifier };
-  products: { key: string; value: Product };
+  products: { key: string; value: Product; indexes: { byCategory: string } };
   users: { key: string; value: User };
-  sales: { key: string; value: Sale; indexes: { 'by-createdAt': string; 'by-shiftId': string; 'by-clientOrderId': string } };
-  refunds: { key: string; value: Refund; indexes: { 'by-at': string; 'by-saleId': string; 'by-shiftId': string } };
-  shifts: { key: string; value: Shift; indexes: { 'by-openedAt': string; 'by-status': string } };
-  cashMovements: { key: string; value: CashMovement; indexes: { 'by-shiftId': string; 'by-at': string } };
-  stockAdjustments: { key: string; value: StockAdjustment; indexes: { 'by-productId': string; 'by-at': string } };
-  heldOrders: { key: string; value: HeldOrder; indexes: { 'by-updatedAt': string } };
-  audit: { key: string; value: AuditRecord; indexes: { 'by-at': string } };
+  sales: {
+    key: string;
+    value: Sale;
+    indexes: { byCreatedAt: string; byShift: string; byClientOrderId: string; byStatus: string };
+  };
+  refunds: { key: string; value: Refund; indexes: { byAt: string; byShift: string; bySale: string } };
+  shifts: { key: string; value: Shift; indexes: { byStatus: string; byOpenedAt: string } };
+  cashMovements: { key: string; value: CashMovement; indexes: { byShift: string } };
+  stockAdjustments: { key: string; value: StockAdjustment; indexes: { byProduct: string; byAt: string } };
+  heldOrders: { key: string; value: HeldOrder };
+  audit: { key: string; value: AuditRecord; indexes: { byAt: string } };
   counters: { key: string; value: Counter };
 }
 
+export const DB_VERSION = 1;
+export const DEFAULT_DB_NAME = 'point-of-sale';
+
+let dbName = DEFAULT_DB_NAME;
 let dbPromise: Promise<IDBPDatabase<PosDB>> | null = null;
-let dbPromiseName = '';
 
 export function openPosDb(name = dbName): Promise<IDBPDatabase<PosDB>> {
-  if (dbPromise && dbPromiseName === name) return dbPromise;
-  dbPromiseName = name;
-  dbPromise = openDB<PosDB>(name, 1, {
+  return openDB<PosDB>(name, DB_VERSION, {
     upgrade(db) {
-      db.createObjectStore('settings', { keyPath: 'id' });
-      db.createObjectStore('categories', { keyPath: 'id' });
-      db.createObjectStore('modifiers', { keyPath: 'id' });
-      db.createObjectStore('products', { keyPath: 'id' });
-      db.createObjectStore('users', { keyPath: 'id' });
-
-      const sales = db.createObjectStore('sales', { keyPath: 'id' });
-      sales.createIndex('by-createdAt', 'createdAt');
-      sales.createIndex('by-shiftId', 'shiftId');
-      sales.createIndex('by-clientOrderId', 'clientOrderId', { unique: true });
-
-      const refunds = db.createObjectStore('refunds', { keyPath: 'id' });
-      refunds.createIndex('by-at', 'at');
-      refunds.createIndex('by-saleId', 'saleId');
-      refunds.createIndex('by-shiftId', 'shiftId');
-
-      const shifts = db.createObjectStore('shifts', { keyPath: 'id' });
-      shifts.createIndex('by-openedAt', 'openedAt');
-      shifts.createIndex('by-status', 'status');
-
-      const cashMovements = db.createObjectStore('cashMovements', { keyPath: 'id' });
-      cashMovements.createIndex('by-shiftId', 'shiftId');
-      cashMovements.createIndex('by-at', 'at');
-
-      const stockAdjustments = db.createObjectStore('stockAdjustments', { keyPath: 'id' });
-      stockAdjustments.createIndex('by-productId', 'productId');
-      stockAdjustments.createIndex('by-at', 'at');
-
-      const heldOrders = db.createObjectStore('heldOrders', { keyPath: 'id' });
-      heldOrders.createIndex('by-updatedAt', 'updatedAt');
-
-      const audit = db.createObjectStore('audit', { keyPath: 'id' });
-      audit.createIndex('by-at', 'at');
-
-      db.createObjectStore('counters', { keyPath: 'name' });
-    },
-    blocked() {
-      console.warn('Point of Sale database upgrade is blocked by another open tab.');
+      if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('categories')) db.createObjectStore('categories', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('modifiers')) db.createObjectStore('modifiers', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('products')) {
+        const s = db.createObjectStore('products', { keyPath: 'id' });
+        s.createIndex('byCategory', 'categoryId');
+      }
+      if (!db.objectStoreNames.contains('users')) db.createObjectStore('users', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('sales')) {
+        const s = db.createObjectStore('sales', { keyPath: 'id' });
+        s.createIndex('byCreatedAt', 'createdAt');
+        s.createIndex('byShift', 'shiftId');
+        s.createIndex('byClientOrderId', 'clientOrderId');
+        s.createIndex('byStatus', 'status');
+      }
+      if (!db.objectStoreNames.contains('refunds')) {
+        const s = db.createObjectStore('refunds', { keyPath: 'id' });
+        s.createIndex('byAt', 'at');
+        s.createIndex('byShift', 'shiftId');
+        s.createIndex('bySale', 'saleId');
+      }
+      if (!db.objectStoreNames.contains('shifts')) {
+        const s = db.createObjectStore('shifts', { keyPath: 'id' });
+        s.createIndex('byStatus', 'status');
+        s.createIndex('byOpenedAt', 'openedAt');
+      }
+      if (!db.objectStoreNames.contains('cashMovements')) {
+        const s = db.createObjectStore('cashMovements', { keyPath: 'id' });
+        s.createIndex('byShift', 'shiftId');
+      }
+      if (!db.objectStoreNames.contains('stockAdjustments')) {
+        const s = db.createObjectStore('stockAdjustments', { keyPath: 'id' });
+        s.createIndex('byProduct', 'productId');
+        s.createIndex('byAt', 'at');
+      }
+      if (!db.objectStoreNames.contains('heldOrders')) db.createObjectStore('heldOrders', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('audit')) {
+        const s = db.createObjectStore('audit', { keyPath: 'id' });
+        s.createIndex('byAt', 'at');
+      }
+      if (!db.objectStoreNames.contains('counters')) db.createObjectStore('counters', { keyPath: 'name' });
     },
   });
+}
+
+export function getDb(): Promise<IDBPDatabase<PosDB>> {
+  if (!dbPromise) dbPromise = openPosDb(dbName);
   return dbPromise;
 }
 
-export async function closePosDb(): Promise<void> {
-  if (!dbPromise) return;
-  const p = dbPromise;
-  dbPromise = null;
-  dbPromiseName = '';
-  try {
-    const db = await p;
-    db.close();
-  } catch {
-    // ignore
+export async function closeDb(): Promise<void> {
+  if (dbPromise) {
+    try {
+      const db = await dbPromise;
+      db.close();
+    } catch {
+      // ignore
+    }
+    dbPromise = null;
   }
 }
 
-export async function destroyDb(name = dbName): Promise<void> {
-  await closePosDb();
-  await deleteDB(name).catch(() => undefined);
+/** Point the app at another database name (used by tests). Closes any open connection first. */
+export async function useDbName(name: string): Promise<void> {
+  await closeDb();
+  dbName = name;
 }
 
-export async function resetDb(): Promise<void> {
-  await destroyDb(dbName);
-  await openPosDb();
+export async function destroyDb(name = dbName): Promise<void> {
+  if (name === dbName) await closeDb();
+  await deleteDB(name);
 }

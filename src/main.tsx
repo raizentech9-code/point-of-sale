@@ -9,11 +9,11 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   </React.StrictMode>
 );
 
-// Register the offline service worker in production builds only.
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+// Offline shell: register the service worker after load (ignored in tests and unsupported browsers).
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {
-      // Offline shell is optional; ignore registration failures.
+      // Offline shell is optional; the till still works fully from IndexedDB.
     });
   });
 }

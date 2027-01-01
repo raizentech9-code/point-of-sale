@@ -1,246 +1,198 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { authenticate, getSettings, listUsers, saveSettings } from '../db/repo';
+import { DEFAULT_SETTINGS } from '../db/repo';
+import { seedDatabase } from '../db/seed';
 import type { Settings, User } from '../types';
-import { openPosDb } from '../db/db';
-import { getSettings, logAudit, putSettings } from '../db/repo';
-import { seedIfEmpty } from '../db/seed';
-import { hashPin } from '../lib/hash';
 
-export const SESSION_KEY = 'pos:session';
-export const THEME_KEY = 'pos:theme';
+const SESSION_KEY = 'pos:session';
+const THEME_KEY = 'pos:theme';
 
-export interface Toast {
+export interface ToastItem {
   id: number;
-  text: string;
-  kind: 'ok' | 'err' | 'info';
+  message: string;
+  kind: 'success' | 'error' | 'info';
 }
 
 interface AppContextValue {
   ready: boolean;
-  error: string | null;
-  dbVersion: number;
-  settings: Settings | null;
+  bootError: string | null;
   user: User | null;
-  /** Bumps after any data write so pages can reload. */
+  settings: Settings;
   revision: number;
+  login: (pin: string) => Promise<{ ok: boolean; user?: User; error?: string }>;
+  logout: () => void;
   refresh: () => void;
-  bumpRevision: () => void;
-  login: (user: User) => void;
-  logout: (reason?: string) => void;
-  saveSettings: (patch: Partial<Settings>) => Promise<void>;
-  toggleTheme: () => void;
-  setSessionUser: (user: User) => void;
-  loginWithPin: (pin: string) => Promise<{ ok: true; user: User } | { ok: false; error: string }>;
-  toasts: Toast[];
-  toast: (text: string, kind?: Toast['kind']) => void;
+  saveSettingsPatch: (patch: Partial<Settings>) => Promise<void>;
+  toggleTheme: () => Promise<void>;
+  toast: (message: string, kind?: ToastItem['kind']) => void;
+  toasts: ToastItem[];
   dismissToast: (id: number) => void;
-  seeded: boolean;
 }
 
-const Ctx = createContext<AppContextValue | null>(null);
+const AppContext = createContext<AppContextValue | null>(null);
 
-// Single-flight guard so React Strict Mode (double effect) never seeds twice.
-let bootPromise: Promise<void> | null = null;
+// Single-flight seeding: React Strict Mode (and fast remounts) can fire the boot effect twice.
+// Both callers share one seed promise, so starter data is written exactly once.
+// Settings and the session are always read fresh, so a remount picks up the current login.
+let seedPromise: Promise<boolean> | null = null;
 
-async function seedOnce(): Promise<void> {
-  if (!bootPromise) {
-    bootPromise = (async () => {
-      await openPosDb();
-      await seedIfEmpty();
-    })();
-    bootPromise.catch(() => {
-      bootPromise = null;
+function seedOnce(): Promise<boolean> {
+  if (!seedPromise) {
+    seedPromise = seedDatabase().catch((err) => {
+      seedPromise = null;
+      throw err;
     });
   }
-  return bootPromise;
+  return seedPromise;
 }
 
-function readSession(): { userId: string } | null {
-  try {
-    const raw = localStorage.getItem(SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { userId?: string };
-    return parsed.userId ? { userId: parsed.userId } : null;
-  } catch {
-    return null;
+async function bootApp(): Promise<{ settings: Settings; user: User | null }> {
+  await seedOnce();
+  const stored = await getSettings();
+  const sessionId = (() => {
+    try {
+      return localStorage.getItem(SESSION_KEY);
+    } catch {
+      return null;
+    }
+  })();
+  let sessionUser: User | null = null;
+  if (sessionId) {
+    const users = await listUsers();
+    sessionUser = users.find((u) => u.id === sessionId && u.active) ?? null;
   }
+  return { settings: stored, user: sessionUser };
 }
 
-function applyTheme(theme: 'dark' | 'light'): void {
-  if (typeof document !== 'undefined') {
-    document.documentElement.dataset.theme = theme;
-  }
+function readStoredTheme(): 'dark' | 'light' {
   try {
-    localStorage.setItem(THEME_KEY, theme);
+    return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
   } catch {
-    // ignore
+    return 'dark';
   }
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [settings, setSettings] = useState<Settings | null>(null);
+  const [bootError, setBootError] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
+  const [settings, setSettings] = useState<Settings>({ ...DEFAULT_SETTINGS });
   const [revision, setRevision] = useState(0);
-  const [toasts, setToasts] = useState<Toast[]>([]);
-  const [seeded, setSeeded] = useState(false);
-  const toastId = useRef(1);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const toastSeq = useRef(1);
 
-  const toast = useCallback((text: string, kind: Toast['kind'] = 'info') => {
-    const id = toastId.current++;
-    setToasts((list) => [...list, { id, text, kind }]);
+  const toast = useCallback((message: string, kind: ToastItem['kind'] = 'success') => {
+    const id = toastSeq.current++;
+    setToasts((t) => [...t.slice(-3), { id, message, kind }]);
     setTimeout(() => {
-      setToasts((list) => list.filter((t) => t.id !== id));
-    }, 3800);
+      setToasts((t) => t.filter((x) => x.id !== id));
+    }, kind === 'error' ? 6000 : 3500);
   }, []);
 
   const dismissToast = useCallback((id: number) => {
-    setToasts((list) => list.filter((t) => t.id !== id));
+    setToasts((t) => t.filter((x) => x.id !== id));
   }, []);
 
   useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        await seedOnce();
-        const db = await openPosDb();
-        const s = await getSettings();
-        if (!alive) return;
-        setSettings(s);
-        applyTheme(s.theme);
-        setSeeded(true);
-        const sess = readSession();
-        if (sess) {
-          const u = await db.get('users', sess.userId);
-          if (u && u.active) {
-            setUser(u);
-          } else {
-            try {
-              localStorage.removeItem(SESSION_KEY);
-            } catch {
-              // ignore
-            }
-          }
-        }
+    document.documentElement.dataset.theme = readStoredTheme();
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    bootApp()
+      .then(({ settings: stored, user: sessionUser }) => {
+        if (cancelled) return;
+        setSettings(stored);
+        setUser(sessionUser);
         setReady(true);
-      } catch (err) {
-        if (!alive) return;
-        console.error('Boot failed', err);
-        setError(err instanceof Error ? err.message : 'Could not open the local database.');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setBootError(err instanceof Error ? err.message : 'Could not open local storage');
         setReady(true);
-      }
-    })();
+      });
     return () => {
-      alive = false;
+      cancelled = true;
     };
   }, []);
 
-  const bumpRevision = useCallback(() => setRevision((r) => r + 1), []);
-  const refresh = bumpRevision;
-
-  const setSessionUser = useCallback((u: User) => {
+  const login = useCallback(async (pin: string) => {
+    const found = await authenticate(pin);
+    if (!found) return { ok: false, error: 'Wrong PIN. Check the digits and try again.' };
+    setUser(found);
     try {
-      localStorage.setItem(SESSION_KEY, JSON.stringify({ userId: u.id, at: new Date().toISOString() }));
+      localStorage.setItem(SESSION_KEY, found.id);
+    } catch {
+      // storage may be unavailable in private mode; session still works in memory
+    }
+    return { ok: true, user: found };
+  }, []);
+
+  const logout = useCallback(() => {
+    setUser(null);
+    try {
+      localStorage.removeItem(SESSION_KEY);
     } catch {
       // ignore
     }
-    setUser(u);
   }, []);
 
-  const login = useCallback(
-    (u: User) => {
-      setSessionUser(u);
-      void logAudit({ actor: u, action: 'login', summary: `${u.name} signed in` });
-    },
-    [setSessionUser]
-  );
+  const refresh = useCallback(() => {
+    setRevision((r) => r + 1);
+    getSettings()
+      .then(setSettings)
+      .catch(() => {});
+  }, []);
 
-  const logout = useCallback(
-    (reason?: string) => {
-      if (user) {
-        void logAudit({ actor: user, action: 'logout', summary: `${user.name} signed out${reason ? ` (${reason})` : ''}` });
-      }
+  const saveSettingsPatch = useCallback(async (patch: Partial<Settings>) => {
+    const next = await saveSettings(patch);
+    setSettings(next);
+    if (patch.theme) {
       try {
-        localStorage.removeItem(SESSION_KEY);
+        localStorage.setItem(THEME_KEY, patch.theme);
       } catch {
         // ignore
       }
-      setUser(null);
-    },
-    [user]
-  );
+      document.documentElement.dataset.theme = patch.theme;
+    }
+    setRevision((r) => r + 1);
+  }, []);
 
-  const loginWithPin = useCallback(
-    async (pin: string): Promise<{ ok: true; user: User } | { ok: false; error: string }> => {
-      const db = await openPosDb();
-      const users = await db.getAll('users');
-      for (const u of users) {
-        if (!u.active) continue;
-        const h = await hashPin(pin, u.pinSalt);
-        if (h === u.pinHash) {
-          setSessionUser(u);
-          await logAudit({ actor: u, action: 'login', summary: `${u.name} signed in` });
-          return { ok: true, user: u };
-        }
-      }
-      return { ok: false, error: 'Wrong PIN. Try again.' };
-    },
-    [setSessionUser]
-  );
-
-  const saveSettings = useCallback(
-    async (patch: Partial<Settings>) => {
-      const current = await getSettings();
-      const next: Settings = { ...current, ...patch, id: 'app' };
-      await putSettings(next);
-      setSettings(next);
-      if (patch.theme) applyTheme(patch.theme);
-      setRevision((r) => r + 1);
-    },
-    []
-  );
-
-  const toggleTheme = useCallback(() => {
-    setSettings((prev) => {
-      const nextTheme = (prev?.theme ?? 'dark') === 'dark' ? 'light' : 'dark';
-      applyTheme(nextTheme);
-      if (prev) {
-        const next = { ...prev, theme: nextTheme } as Settings;
-        void putSettings(next).catch(() => undefined);
-      }
-      return prev ? { ...prev, theme: nextTheme } : prev;
-    });
+  const toggleTheme = useCallback(async () => {
+    const next: 'dark' | 'light' = readStoredTheme() === 'dark' ? 'light' : 'dark';
+    try {
+      localStorage.setItem(THEME_KEY, next);
+    } catch {
+      // ignore
+    }
+    document.documentElement.dataset.theme = next;
+    setSettings((s) => ({ ...s, theme: next }));
   }, []);
 
   const value = useMemo<AppContextValue>(
     () => ({
       ready,
-      error,
-      dbVersion: revision,
-      settings,
+      bootError,
       user,
+      settings,
       revision,
-      refresh,
-      bumpRevision,
       login,
       logout,
-      saveSettings,
+      refresh,
+      saveSettingsPatch,
       toggleTheme,
-      setSessionUser,
-      loginWithPin,
-      toasts,
       toast,
+      toasts,
       dismissToast,
-      seeded,
     }),
-    [ready, error, revision, settings, user, refresh, bumpRevision, login, logout, saveSettings, toggleTheme, setSessionUser, loginWithPin, toasts, toast, dismissToast, seeded]
+    [ready, bootError, user, settings, revision, login, logout, refresh, saveSettingsPatch, toggleTheme, toast, toasts, dismissToast]
   );
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
 
 export function useApp(): AppContextValue {
-  const ctx = useContext(Ctx);
+  const ctx = useContext(AppContext);
   if (!ctx) throw new Error('useApp must be used inside AppProvider');
   return ctx;
 }
