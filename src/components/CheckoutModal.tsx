@@ -155,7 +155,7 @@ export function CheckoutModal(props: Props) {
     }
     const sum = all.reduce((a, p) => a + p.amount, 0);
     if (sum < total) {
-      setError(`Payments are short by ${m(total - sum)}. Add the rest, or use \"Add payment\" to split the bill.`);
+      setError(`Payments are short by ${m(total - sum)}. Add the rest, or use "Add payment" to split the bill.`);
       return;
     }
     lockRef.current = true;
